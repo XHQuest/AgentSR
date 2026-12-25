@@ -3,6 +3,10 @@
 > 面向复杂购物意图的成本感知多智能体强化学习搜推系统  
 > 项目目录：`search_agent_rl`
 
+<p align="center">
+  <img src="assets/framework_overview.jpg" alt="AgentSR Multi-Agent & Deterministic Harness Architecture" width="100%"/>
+</p>
+
 ## 1. 项目定位与核心问题
 
 AgentSR 是一个面向复杂购物意图的搜推研究/工程骨架，目标是在统一环境、统一数据契约与可复现评测下，研究多智能体协作、成本感知路径路由与强化学习优化。它不是在线推荐系统成品，也不以未经验证的指标宣传为目标。
