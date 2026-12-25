@@ -1,0 +1,46 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.installed.cfg
+*.egg
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local Secrets & Internal Scratchpads / Study Notes
+.env
+.env.*
+/.tmp_ai/
+/docs/guide/
+
+# Large Datasets & Model Checkpoints
+/data/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx
+*.faiss
+*.db
+*.sqlite
+*.sqlite3
+
+# Heavy Experiment Artifacts (keep only lightweight reproducibility reports/summaries)
+artifacts/*/*
+!artifacts/phase0_demo/report.json
+!artifacts/*/*_report.md
+!artifacts/*/*_summary.json

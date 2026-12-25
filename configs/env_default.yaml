@@ -1,0 +1,47 @@
+# AgentSR 默认环境配置
+# 说明：本文件定义预算限制、工具延迟代理、奖励权重与 Harness 选项
+
+# 1) 预算限制
+budget:
+  max_steps: 5                # 单次任务最大交互步数
+  max_tool_calls: 6           # 单次任务最大工具调用次数
+  max_total_tokens: 640       # 单次任务总 token 预算
+  max_step_tokens: 128        # 单步 token 预算上限
+  deadline_ms: 5000           # 任务总时限（毫秒）
+  max_stall_rounds: 2         # 允许的最大停滞轮数
+
+# 2) 冻结的工具延迟代理表（单位：毫秒）
+proxy_latency_ms:
+  lexical_search: 12          # 词法检索延迟
+  dense_search: 18            # 稠密向量检索延迟
+  cf_recall: 15               # 协同过滤召回延迟
+  filter_catalog: 4           # 目录过滤延迟
+  get_items: 5                # 条目获取延迟
+  score_candidates: 25        # 候选打分延迟
+  solve_bundle: 20            # 组合求解延迟
+  verify_slate: 5             # 候选列表校验延迟
+
+# 3) 奖励权重与可行性奖励
+reward:
+  rel: 0.45                   # 相关性权重
+  personal: 0.25              # 个性化权重
+  soft: 0.20                  # 软约束满足权重
+  dn: 0.10                    # 多样性权重
+  rel_gate_for_dn: 0.25       # 多样性奖励的相关性门控阈值
+  cost_weights:               # 成本惩罚权重
+    tool: 0.4                 # 工具调用成本权重
+    tokens: 0.3               # token 消耗成本权重
+    latency: 0.3              # 延迟成本权重
+  feasibility_rewards:        # 可行性相关奖励
+    hallucinated: -1.0        # 幻觉惩罚
+    violated: -0.5            # 违反约束惩罚
+    correct_infeasible: 0.2   # 正确判定不可行奖励
+    false_abstain: -0.3       # 错误弃权惩罚
+    valid_base: 1.0           # 有效基础奖励
+
+# 4) Harness 选项
+harness:
+  strict_evidence_check: true # 启用严格证据校验
+  immutable_constraints: true # 约束不可被修改
+  local_id_prefix: C          # 本地 ID 前缀
+  max_candidates_for_ranking: 30 # 参与排序的最大候选数

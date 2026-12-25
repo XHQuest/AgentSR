@@ -1,0 +1,81 @@
+project: AgentSR
+config_name: training_30h_6000d
+description: "AgentSR Phase 2-5 GPU 训练配置模板（30h / 6000d 目标）"
+
+model:
+  base_model: Qwen3-4B-Instruct
+  lora:
+    enabled: true
+    r: 32
+    alpha: 64
+    dropout: 0.05
+  precision: bf16
+
+training:
+  framework: verl-agent
+  engine: HybridEngine
+  total_steps: 180
+  batch_prompts: 32
+  group_size: 6
+  learning_rate: 1.0e-5
+  warmup_ratio: 0.03
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+  seed: 42
+
+algorithm:
+  dapo:
+    clip_low: 0.2
+    clip_high: 0.28
+  gigpo:
+    alpha: 0.5
+  branch_replay_k: 3
+  rank_grpo:
+    gamma_r: 0.95
+
+outer_loop:
+  replay_mix:
+    regular: 0.4
+    failed: 0.3
+    high_var: 0.2
+    regression: 0.1
+
+circuit_breaker:
+  smoke_test_steps: 5
+  max_kl_abort: 0.15
+  min_nonzero_adv_ratio: 0.20
+  min_anchor_coverage: 0.30
+
+hardware_presets:
+  rtx_6000d_single_30h:
+    gpu_count: 1
+    gpu_model: RTX 6000D
+    gpu_memory_gb: 84
+    engine: HybridEngine
+    single_gpu: true
+    vllm:
+      enabled: true
+      dp: 1
+      tp: 1
+    fsdp:
+      enabled: false
+    ref_cpu_offload: false
+    fp8_kv_cache: false
+    nccl_p2p_disable_hint: false
+
+  rtx_4090_4x_dp4:
+    gpu_count: 4
+    gpu_model: RTX 4090
+    gpu_memory_gb: 24
+    vllm:
+      enabled: true
+      dp: 4
+      tp: 1
+    fsdp:
+      enabled: true
+      zero_stage: 3
+    ref_cpu_offload: true
+    fp8_kv_cache: true
+    nccl_p2p_disable_hint: true
+
+active_preset: rtx_6000d_single_30h

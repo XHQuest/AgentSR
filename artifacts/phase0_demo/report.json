@@ -1,0 +1,52 @@
+{
+  "splits": {
+    "train": 70,
+    "val": 15,
+    "test": 15
+  },
+  "sampling": {
+    "multi_agent": {
+      "total": 70,
+      "kept": 70,
+      "rejected": 0
+    },
+    "single_agent": {
+      "total": 70,
+      "kept": 70,
+      "rejected": 0
+    },
+    "matched": 70
+  },
+  "multi_agent": {
+    "verified_success_rate": 0.8857142857142857,
+    "raw_violation_rate": 0.0,
+    "post_verifier_violation_rate": 0.0,
+    "post_hard_violation": 0.0,
+    "post_hallucinated_sku": 0.0,
+    "hallucinated_sku_rate": 0.0,
+    "bundle_coverage": 1.0,
+    "repair_success_rate": 0.0,
+    "false_abstention_rate": 0.0,
+    "infeasible_f1": 1.0,
+    "redundant_tool_rate": 0.0625,
+    "cost_per_success": 0.18732536290322602,
+    "category_entropy": 1.5870474020518928,
+    "replay_pass_rate": 1.0
+  },
+  "single_agent": {
+    "verified_success_rate": 0.8857142857142857,
+    "raw_violation_rate": 0.0,
+    "post_verifier_violation_rate": 0.0,
+    "post_hard_violation": 0.0,
+    "post_hallucinated_sku": 0.0,
+    "hallucinated_sku_rate": 0.0,
+    "bundle_coverage": 1.0,
+    "repair_success_rate": 0.0,
+    "false_abstention_rate": 0.0,
+    "infeasible_f1": 1.0,
+    "redundant_tool_rate": 0.0625,
+    "cost_per_success": 0.18732536290322602,
+    "category_entropy": 1.5870474020518928,
+    "replay_pass_rate": 1.0
+  }
+}

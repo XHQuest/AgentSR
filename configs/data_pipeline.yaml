@@ -1,0 +1,134 @@
+# AgentSR 数据管道配置文件
+# 说明：本文件定义三轨道数据集路径与规模、数据清洗与防泄露规则、SFT 教师轨迹采样配置。
+# 所有路径均为相对项目根目录的路径，可按实际部署环境调整。
+
+project:
+  name: AgentSR
+  config_version: "1.0"
+  description: "AgentSR 三轨道数据管道配置（含外部零泄露评测集）"
+
+# ============================================================
+# 1. 三轨道数据集路径与规模
+# ============================================================
+datasets:
+  # Track A：Amazon ESCI 数据集（搜索相关性/商品检索）
+  track_a:
+    name: "Amazon ESCI"
+    enabled: true
+    root_dir: "data/track_a/esci"
+    files:
+      examples: "data/track_a/esci/examples.jsonl"          # 查询-商品对及相关性标签
+      products: "data/track_a/esci/products.jsonl"          # 商品元数据
+      queries: "data/track_a/esci/queries.jsonl"            # 查询文本
+    scale:
+      target_queries: null                                  # 使用原始全量，不设上限
+      target_products: null
+    split:
+      strategy: "official"                                  # 沿用官方划分
+      train_ratio: 0.8
+      val_ratio: 0.1
+      test_ratio: 0.1
+
+  # Track B：Amazon Reviews 2023 精选大类（Home_and_Kitchen / Electronics / Appliances）
+  track_b:
+    name: "Amazon Reviews 2023"
+    enabled: true
+    root_dir: "data/track_b/amazon_reviews_2023"
+    categories:
+      - "Home_and_Kitchen"
+      - "Electronics"
+      - "Appliances"
+    files:
+      reviews: "data/track_b/amazon_reviews_2023/reviews.jsonl"
+      metadata: "data/track_b/amazon_reviews_2023/metadata.jsonl"
+    scale:
+      target_sku_min: 200000                                # 目标 SKU 下限
+      target_sku_max: 300000                                # 目标 SKU 上限
+    split:
+      strategy: "global_temporal_window"                    # 全局时间窗切分
+      time_field: "timestamp"
+      train_window: ["2018-01-01", "2022-12-31"]
+      val_window: ["2023-01-01", "2023-06-30"]
+      test_window: ["2023-07-01", "2023-12-31"]
+
+  # Track C：半合成 L1-L5 任务集（含 15% L5 无解任务）
+  track_c:
+    name: "Semi-Synthetic L1-L5 Tasks"
+    enabled: true
+    root_dir: "data/track_c/semi_synthetic"
+    files:
+      tasks: "data/track_c/semi_synthetic/tasks.jsonl"
+      solutions: "data/track_c/semi_synthetic/solutions.jsonl"
+    task_mix:
+      L1: 0.20
+      L2: 0.20
+      L3: 0.20
+      L4: 0.25
+      L5: 0.15                                              # 15% L5 无解任务
+    unsolvable_ratio: 0.15                                 # 无解任务占比（与 L5 对齐）
+    split:
+      strategy: "stratified_by_level"                       # 按任务等级分层切分
+      train_ratio: 0.8
+      val_ratio: 0.1
+      test_ratio: 0.1
+
+  # External：ShoppingBench 独立评测集（零泄露，独立目录）
+  external:
+    name: "ShoppingBench"
+    enabled: true
+    root_dir: "data/eval_external/shoppingbench"            # 独立目录，禁止与训练数据混用
+    files:
+      queries: "data/eval_external/shoppingbench/queries.jsonl"
+      products: "data/eval_external/shoppingbench/products.jsonl"
+    leakage_guard:
+      zero_leakage: true                                    # 零泄露约束
+      isolated_directory: true                              # 独立目录隔离
+      forbid_train_overlap: true                            # 禁止与训练集重叠
+
+# ============================================================
+# 2. 数据清洗与防泄露规则
+# ============================================================
+cleaning:
+  min_user_interactions: 5                                  # 用户最少交互数
+  min_item_interactions: 5                                  # 商品最少交互数
+  strict_temporal_split: true                               # 严格时间切分
+  forbid_future_review_text: true                           # 禁止使用未来评论文本
+  integer_price_cents: true                                 # 价格统一为整数分
+  deduplicate: true                                         # 去重
+  drop_missing_fields: true                                 # 丢弃关键字段缺失样本
+  normalize_text: true                                      # 文本规范化
+
+leakage_guard:
+  strict_temporal_split: true                               # 严格时间切分（与清洗规则一致）
+  forbid_future_review_text: true                           # 禁止未来评论文本泄露
+  forbid_future_metadata: true                              # 禁止未来元数据泄露
+  external_eval_isolated: true                              # 外部评测集隔离
+  overlap_check:
+    enabled: true
+    fields: ["user_id", "item_id", "query_text"]
+
+# ============================================================
+# 3. SFT 教师轨迹采样配置
+# ============================================================
+sft:
+  teacher_trajectory_sampling:
+    target_trajectories: 6000                               # 目标教师轨迹数
+    verifier_pass_required: true                            # 必须通过验证器
+    seed: 42                                                # 随机种子
+    max_attempts_per_task: 5                                # 单任务最大采样尝试次数
+    sampling_strategy: "stratified"                         # 分层采样
+    output_dir: "data/sft/teacher_trajectories"
+    output_file: "data/sft/teacher_trajectories/trajectories.jsonl"
+    verifier:
+      enabled: true
+      require_pass: true
+      min_score: 1.0                                        # 验证器通过阈值
+    deduplicate_trajectories: true                          # 轨迹去重
+
+# ============================================================
+# 全局随机种子与日志
+# ============================================================
+global:
+  seed: 42
+  log_level: "INFO"
+  output_root: "data/processed"
