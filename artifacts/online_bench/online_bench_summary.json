@@ -1,0 +1,68 @@
+{
+  "transport": "tcp",
+  "catalog_size": 250000,
+  "n_requests": 300,
+  "policy_backend": "RuleMockPolicy (CPU online runtime + 250k BM25S + CP-SAT + MCP + SQLite WAL)",
+  "reliability": {
+    "clarify_and_resume_ok": true,
+    "optimistic_conflict_409_ok": true,
+    "idempotent_replay_ok": true,
+    "zero_leak_health_ok": true
+  },
+  "waves": {
+    "c1": {
+      "first_screen_ms": {
+        "p50": 6.952,
+        "p95": 14.428,
+        "p99": 27.385,
+        "mean": 8.02
+      },
+      "final_delivery_ms": {
+        "p50": 13.542,
+        "p95": 29.351,
+        "p99": 50.474,
+        "mean": 14.275
+      },
+      "qps": 69.45,
+      "error_rate": 0.0,
+      "slow_route_rate": 0.5333333333333333,
+      "active_slow_tasks_after": 0
+    },
+    "c8": {
+      "first_screen_ms": {
+        "p50": 36.02,
+        "p95": 66.79,
+        "p99": 74.447,
+        "mean": 40.398
+      },
+      "final_delivery_ms": {
+        "p50": 77.675,
+        "p95": 141.459,
+        "p99": 161.105,
+        "mean": 73.966
+      },
+      "qps": 105.28,
+      "error_rate": 0.0,
+      "slow_route_rate": 0.5333333333333333,
+      "active_slow_tasks_after": 0
+    },
+    "c32": {
+      "first_screen_ms": {
+        "p50": 151.78,
+        "p95": 247.052,
+        "p99": 345.351,
+        "mean": 160.156
+      },
+      "final_delivery_ms": {
+        "p50": 311.029,
+        "p95": 672.047,
+        "p99": 809.827,
+        "mean": 313.675
+      },
+      "qps": 95.24,
+      "error_rate": 0.0,
+      "slow_route_rate": 0.5333333333333333,
+      "active_slow_tasks_after": 0
+    }
+  }
+}

@@ -100,3 +100,28 @@ AgentSR 是一个面向复杂购物意图的搜推研究/工程骨架，目标�
 
 - **CostAwareRouter（零 LLM 预执行分流）**：在 `<0.3ms` 内基于语句复杂度、Coupon 约束复杂度、各类目全库底价与预算紧度、首轮 BM25 命中信号共 21 维特征，通过轻量 LightGBM 预测慢路径相对快路径的净收益 $\Delta U$。约 **75%** 的常规请求直接由零 LLM **结构化快路径（Fast Path）** 毫秒级完成求解与 Harness 校验；仅将约 **25%** 的高冲突难单路由至 **Multi-Agent 慢路径（Slow Path）** 做多轮子查询拆解与补召回。
 - **Double Replay（双重轨迹回放）**：针对录制轨迹分别执行 **观测回放（`replay_observation`）** 与 **环境重执行（`replay_environment`）**——前者直接注入历史 Observation 校验状态机逻辑与 JSON 轨迹完整性，后者仅重放 Action 序列重新调用外部检索器、CP-SAT 求解器与商品库快照，通过双重一致性校验快速隔离状态机缺陷与外部环境漂移。
+
+## 6. Online Streaming Runtime 与高可靠服务化
+
+<p align="center">
+  <img src="assets/online_serving_architecture.jpg" alt="AgentSR Online Streaming Runtime Architecture" width="100%"/>
+</p>
+
+面向高并发与多轮澄清场景，系统提供基于 **FastAPI + SSE + SQLite WAL + MCP 2.x** 的异步在线服务运行时，核心包含四个工程模块：
+
+| 模块 | 核心机制 | 解决的工程问题 |
+| :--- | :--- | :--- |
+| **FastAPI + SSE 接入层** | 统一暴露流式会话、断点恢复、健康检查与 Trace 查询接口；在推送首帧前完成预抢锁校验，并启用 `X-Accel-Buffering: no` 禁用反向代理缓冲。 | 保证多阶段事件实时吐出，同时在 HTTP Header 发送前准确拦截并发冲突并返回标准 `404` / `409` 状态码。 |
+| **OnlineRuntime 双阶段异步调度** | 通过 `asyncio.to_thread` 卸载 BM25、FAISS 与 CP-SAT 同步计算以防阻塞单线程 Event Loop；**Stage 1** 无锁快推 `preview` 首屏帧，**Stage 2** 仅对慢路径施加 `Semaphore(16)` 背压限流，并在每个 Step 边界检查客户端断连状态执行协作式取消；内置 `TraceRecorder` 持久化 JSONL Span。 | 消除高并发下慢路径对快路径首屏响应的排队挤占，并在前端中途断连时及时中止后续多轮推理，确保零后台协程泄漏。 |
+| **SQLite Checkpointer (WAL)** | 开启 `WAL` 日志模式与 `busy_timeout`；当触发 `clarify` 缺预算追问时将完整 Session 状态挂起落盘，恢复时基于 `version` 字段执行单条 SQL 原子 Optimistic Locking，并支持凭 `Idempotency-Key` 原样回放历史 SSE 帧序列。 | 防止同一挂起会话被并发重复恢复导致状态覆盖，同时让客户端在弱网超时重试时零重复计算获取一致结果。 |
+| **MCPToolGateway (MCP 2.x)** | 将全部购物与核验工具封装为标准 MCP 2.x Server/Client 协议调用；区分调用方参数错误（零重试，直接交还模型修正）与瞬时超时（有限重试），内置 `CLOSED / OPEN / HALF_OPEN` 三态 Circuit Breaker，熔断期间自动无缝降级至进程内本地 `ShoppingEnv` 执行。 | 避免对非法参数做无效网络重试，并在外部工具服务抖动或宕机时维持在线请求连续可用。 |
+
+### 250k 商品库在线并发压测（Real TCP HTTP/SSE）
+
+在 25 万真实商品规模下，基于真实 `uvicorn` TCP Socket 与 `httpx.AsyncClient.stream` 逐行解析 SSE 事件流（每档并发 `N = 300` 请求，测试脚本见 `scripts/bench_online_async.py`）：
+
+| 并发度 (`C`) | 吞吐量 (`QPS`) | 首屏 `preview` P50 | 首屏 `preview` P95 | 首屏 `preview` P99 | 终态 `final` P95 | 终态 `final` P99 | 错误率 | 协程泄漏数 |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **1** | 69.45 | 6.95 ms | 14.43 ms | 27.39 ms | 29.35 ms | 50.47 ms | 0.00% | 0 |
+| **8** | 105.28 | 36.02 ms | 66.79 ms | 74.45 ms | 141.46 ms | 161.11 ms | 0.00% | 0 |
+| **32** | 95.24 | 151.78 ms | 247.05 ms | 345.35 ms | 672.05 ms | 809.83 ms | 0.00% | 0 |
