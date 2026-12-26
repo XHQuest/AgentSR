@@ -50,48 +50,44 @@ AgentSR 是一个面向复杂购物意图的搜推研究/工程骨架，目标�
 
 成本感知通过将剩余预算、调用成本与终止动作纳入状态和奖励实现；具体权重由实验配置决定，不在 README 中预置数字。3-Agent 是最小可运行集合，不限制后续扩展角色。
 
-## 3. 结构化工具契约与角色权限矩阵（12 Tool Contracts）
+## 3. 工具体系与角色分工
 
-所有工具参数契约统一注册于 `src/agent_sr/schemas/actions.py`（基于 Pydantic `ConfigDict(extra="forbid", strict=True, str_min_length=1)` 实施强类型校验），角色工具白名单硬绑定于 `src/agent_sr/harness/guides.py`。系统采用 **中心辐射式（Hub-and-Spoke）** 控制流：共 12 个工具按 **`3 + 5 + 4`** 严格隔离权限。
+系统采用中心辐射式（Hub-and-Spoke）控制流，将 12 个工具按 **3 + 5 + 4** 分配给三个角色，实现规划调度、多路检索与凑单核验的职责隔离。
 
-| 归属角色与调度特性 | 工具名称与核心签名 | 具体功能与底层实现 | 典型调用时机 | 配额与控制流规则 |
-| :--- | :--- | :--- | :--- | :--- |
-| **Planner 专属**<br>*(枚举 `"planner"`)*<br>内部控制流指令 | `delegate(role)` | 将下一步执行权限下派给 `"retrieval"` 或 `"ranking"` 子角色（禁止自我派发 `"planner"`）。 | 开局无候选或缺失必选类目时派给 `retrieval`；候选备齐需凑单或核验时派给 `ranking`。 | **不扣减**工具调用配额（`remaining_calls`）；切换 `active_role`。 |
-| **Planner 专属**<br>*(枚举 `"planner"`)* | `clarify(question)` | 在关键约束缺失或条件冲突无法直接拍板时，向用户发起追问并将回合状态置为 `"clarify"` 挂起。 | 缺少预算上限或硬性偏好存在歧义，需等待用户补充信息后恢复执行。 | **不扣减**工具调用配额；触发会话挂起。 |
-| **Planner 专属**<br>*(枚举 `"planner"`)* | `stop(local_ids, coupon_id, abstain)` | 终态拍板指令（含互斥校验锁）：要么提交最终合规商品组合，要么设 `abstain=True`（且禁止夹带商品/优惠券）安全拒答。 | ① `verify_slate` 核验 `valid=True` 后正式交付；② 多路扩召回后 `CP-SAT` 仍证明全局 `INFEASIBLE` 时安全拒答。 | **不扣减**工具调用配额；终止当前回合。 |
-| **Retriever 专属**<br>*(枚举 `"retrieval"`)*<br>多路检索找货工具 | `lexical_search(query, top_k)` | 基于 `BM25S` 稀疏关键词倒排索引执行精确词面匹配检索，召回商品自动映射为会话短编号 `C01..` 写入 `candidate_pool`。 | 用户请求包含明确品名、型号、规格词时的首轮快速召回。 | **扣减 1 次**配额（`12ms`）；单步结束**自动切回 `planner`**。 |
-| **Retriever 专属**<br>*(枚举 `"retrieval"`)* | `dense_search(query, top_k)` | 基于 `Qwen3-Embedding + FAISS` 执行稠密语义向量检索（内置 LRU 查询向量缓存）。 | 用户使用口语化描述、场景化或同义改写表达需求，纯关键词难以覆盖时补召回。 | **扣减 1 次**配额（`18ms`）；单步结束**自动切回 `planner`**。 |
-| **Retriever 专属**<br>*(枚举 `"retrieval"`)* | `cf_recall(top_k)` | 基于用户历史购买序列（`user_history_summary`）的物品共现协同过滤与热度特征召回关联商品。 | 携带老用户历史交互记录、需贴合用户过往搭配习惯做个性化补充召回。 | **扣减 1 次**配额（`15ms`）；单步结束**自动切回 `planner`**。 |
-| **Retriever 专属**<br>*(枚举 `"retrieval"`)* | `filter_catalog(category, max_price_cents, attributes, top_k)` | 基于按价格排序的索引执行类目过滤 + **最高价上限二分查找** + 属性硬过滤，并**自动保底塞入该类最便宜的 4 件合规见证商品**。 | ① 修复 `MISSING_CATEGORY` 定向补齐必买类目；② 已召回商品偏贵导致无解时，捞取底价合规品核实全局可行性。 | **扣减 1 次**配额（`4ms`）；单步结束**自动切回 `planner`**。 |
-| **Retriever 专属**<br>*(枚举 `"retrieval"`)* | `get_items(sku_ids)` | 按精确 `sku_id` 主键列表直查商品库，提取完整属性与价格证据入池。 | 用户或上下文点名指定具体 SKU 编号，需精确核验其价格、库存与属性详情。 | **扣减 1 次**配额（`5ms`）；单步结束**自动切回 `planner`**。 |
-| **Verifier / Ranker 专属**<br>*(枚举 `"ranking"`)*<br>选货、凑单与审计 | `score_candidates(local_ids)` | 调用 `Qwen3-Reranker-0.6B` 交叉注意力精排器对指定候选 `Cxx` 做深度语义打分，写入 `retrieval_scores`。 | 同一类目存在多款满足硬约束的竞品，需精细区分软偏好匹配度以供求解器择优。 | **扣减 1 次**配额（`25ms`）；单步结束**自动切回 `planner`**。 |
-| **Verifier / Ranker 专属**<br>*(枚举 `"ranking"`)* | `rank_candidates(local_ids)` | 由模型传入心仪候选优先序短名单（写入位置衰减分），并优先在该短名单范围内试跑一次 `CP-SAT`（无解自动回退全候选池）。 | 缩小候选范围、优先围绕高偏好短名单尝试凑单。 | **扣减 1 次**配额（`8ms`）；单步结束**自动切回 `planner`**。 |
-| **Verifier / Ranker 专属**<br>*(枚举 `"ranking"`)* | `solve_bundle(local_ids)` | 调用 **`OR-Tools CP-SAT` 0-1 整数规划求解器**，在满足件数、类目、变体互斥、满减门槛与预算上限下求字典序最优组合。 | 候选商品入池后的核心精确凑单环节，或出现超预算/件数不符违规时的重新求解。 | **扣减 1 次**配额（`20ms`）；单步结束**自动切回 `planner`**。 |
-| **Verifier / Ranker 专属**<br>*(枚举 `"ranking"`)* | `verify_slate(local_ids, coupon_id, claimed_attributes)` | 调用 `DeterministicHarness.verify_slate` 执行 **8 项事后硬约束审计**，返回 `OK` 或附带精确差额的 `REPAIR` 诊断。 | 提交最终方案前的必经质检关卡；校验通过后交回 `Planner` 执行 `stop` 交付。 | **扣减 1 次**配额（`5ms`）；单步结束**自动切回 `planner`**。 |
-
----
-
-## 4. 确定性护栏（Deterministic Harness）双重校验体系
-
-确定性护栏核心实现在 `src/agent_sr/harness/sensors.py`（`DeterministicHarness`）。系统将护栏拆分为 **事前动作拦截（5 项）** 与 **事后组合审计（8 项）** 两道纯代码关卡，贯穿每一次 `ShoppingEnv.step()` 状态转移：
-
-| 校验阶段 | 检查维度 | 异常诊断码（`Violation Code`） | 具体拦截规则与结构化反馈逻辑 |
+| 所属角色 | 工具名称 | 核心功能 | 调用场景 |
 | :--- | :--- | :--- | :--- |
-| **事前动作拦截**<br>`validate_action`<br>*(工具执行前)* | **1. 防约束篡改** | `CONSTRAINT_TAMPERING` | 比对当前 `state.hard_constraints` 与回合初始冻结基线快照 `self.baseline`，并禁止工具参数夹带 `hard_constraints`。 |
-| **事前动作拦截** | **2. 防格式与参数错误** | `INVALID_FORMAT` | 拦截未注册工具名、多余未定义字段（`extra="forbid"`）、类型不严格匹配（`strict=True`）、空字符串及 `Stop` 互斥冲突。 |
-| **事前动作拦截** | **3. 检查角色工具权限** | `WRONG_ROLE` | 校验 `action.tool` 是否属于当前 `state.active_role` 的 `ROLE_TOOLS` 白名单（如拦截 `ranking` 越权调用 `stop`）。 |
-| **事前动作拦截** | **4. 防超系统运行资源配额** | `BUDGET_EXHAUSTED` | 检查**系统执行资源预算**——剩余工具调用次数 `remaining_calls`、剩余 Token 配额 `remaining_tokens` 及超时红线 `deadline_ms`。 |
-| **事前动作拦截** | **5. 防输入参数幻觉** | `HALLUCINATED_SKU` | 校验传入参数中的每个短编号 `local_ids` 是否真实存在于当前会话已召回的 `state.candidate_pool` 中（报错不扣工具配额，允许原地订正）。 |
-| **事后组合审计**<br>`verify_slate`<br>*(组合核验与交卷时)* | **1. 检查商品总数量** | `WRONG_SIZE` | 校验提交的商品组合件数是否严格等于目标件数 `target_slate_size`（返回所需件数 `required`）。 |
-| **事后组合审计** | **2. 检查必备类目覆盖** | `MISSING_CATEGORY` | 校验 `required_categories` 中的每个必买类目是否均已被覆盖（精确返回缺失的具体 `category` 名称）。 |
-| **事后组合审计** | **3. 防超用户购物金额预算** | `OVER_BUDGET` | 计算扣除合法优惠券后的**实际应付总金额**是否超过用户钱包预算上限 `max_budget_cents`（精确返回超支金额 `excess_cents`）。 |
-| **事后组合审计** | **4. 防单品属性不符** | `INELIGIBLE_ITEM` | 核验所选商品是否满足上架状态 `availability`、必选属性 `required_attributes` 且未触碰禁用属性 `excluded_attributes`。 |
-| **事后组合审计** | **5. 防编造商品与虚构功能** | `HALLUCINATED_SKU` /<br>`UNSUPPORTED_CLAIM` | 既拦截未入池的虚构商品编号，也逐项核对模型宣称的商品属性 `claimed_attributes` 是否与商品真实字典证据完全一致。 |
-| **事后组合审计** | **6. 防重复购买与同款变体凑数** | `DUPLICATE_SKU` /<br>`DUPLICATE_VARIANT` | 拦截重复提交同一 `sku_id`，同时通过父商品编号 `parent_asin` 拦截“买同一款商品的不同颜色/尺码变体凑件数”。 |
-| **事后组合审计** | **7. 防快照与映射版本错乱** | `INVALID_EVIDENCE` | 校验候选商品的 `snapshot_version` 与环境 `catalog_version` 及 `sku_to_local_id` 双向映射的一致性，防止跨版本脏数据混入。 |
-| **事后组合审计** | **8. 检查优惠券使用门槛** | `INVALID_COUPON` | 仅统计适用该券类目（`applies(item, coupon)`）的商品小计金额，未达 `min_spend_cents` 满减门槛或券 ID 不存在时严禁抵扣。 |
+| **Planner**<br>*(内部控制流，不扣工具配额)* | `delegate` | 将下一步执行权派发给 Retriever 或 Verifier | 开局无候选需检索补货，或候选备齐需凑单核验时 |
+| **Planner** | `clarify` | 向用户发起追问并挂起当前会话 | 缺少预算等关键条件，或用户需求存在冲突时 |
+| **Planner** | `stop` | 提交最终商品组合，或在确认全局无解时安全拒答 | 组合通过合规审计后正式交付，或全库排查仍无解时 |
+| **Retriever**<br>*(找货工具，结束自动切回 Planner)* | `lexical_search` | 基于 BM25S 倒排索引的关键词精确检索 | 用户给出明确品名、型号或规格词时的首轮快速召回 |
+| **Retriever** | `dense_search` | 基于语义向量与 FAISS 的稠密检索（含向量缓存） | 用户使用口语化、场景化或同义表达，关键词难以覆盖时 |
+| **Retriever** | `cf_recall` | 基于用户历史购买序列的物品共现协同过滤召回 | 结合老用户历史购买偏好，补充关联搭配商品时 |
+| **Retriever** | `filter_catalog` | 按类目、最高价与属性硬过滤，并保底召回该类最低价合规商品 | 定向补齐缺失类目，或已召回商品偏贵需捞取底价品核实可行性时 |
+| **Retriever** | `get_items` | 按指定商品 ID 直接查询商品库详情 | 需精确核验特定商品的价格、库存与真实属性时 |
+| **Verifier**<br>*(选货与凑单，结束自动切回 Planner)* | `score_candidates` | 调用 Reranker 重排模型对指定候选商品做交叉注意力打分 | 同类存在多款合规商品，需按用户软偏好择优时 |
+| **Verifier** | `rank_candidates` | 传入心仪候选短名单排序，并优先在该短名单内尝试凑单 | 缩小候选范围、优先围绕高偏好商品组合求解时 |
+| **Verifier** | `solve_bundle` | 调用 OR-Tools CP-SAT 0-1 整数规划精确求解商品组合 | 综合必买类目、同款互斥、优惠券满减与总预算算账凑单时 |
+| **Verifier** | `verify_slate` | 调用确定性护栏对拟选组合执行 8 项事后合规审计 | 提交最终方案前的必经质检环节 |
 
-### 核心工程设计原则
+## 4. 确定性护栏（Deterministic Harness）
 
-1. **结构化病因与差额反馈（而非单纯返回 `True / False`）**：护栏在拦截违规时，不仅阻止错误结果流出，还会将精确的诊断码与数值差额（如缺失的具体类目 `category`、超支的具体分值 `excess_cents`）写入下一步观测状态，引导策略在后续轮次定向补召回或重算组合。
-2. **纯代码确定性校验（摒弃 `LLM-as-a-Judge` 充当在线裁判）**：在线算账与合规校验若交给另一个大模型评判，仍面临裁判自身产生算术/属性幻觉、推理响应慢以及双倍消耗 Token 预算三大痛点；采用纯 Python 确定性护栏配合 `CP-SAT` 精确求解，可实现微秒级零延迟校验、零额外 Token 开销与 **0.00% 后验硬约束违规兜底**。
+系统在每一步工具调用前后设置纯代码确定性护栏，通过事前动作拦截与事后组合审计保障硬约束零违规。
+
+| 校验阶段 | 检查项 | 作用说明 |
+| :--- | :--- | :--- |
+| **事前拦截**<br>*(工具执行前)* | 防约束篡改 | 防止执行过程中擅自放宽或修改用户的初始硬约束条件 |
+| **事前拦截** | 防格式错误 | 拦截未注册工具、多余未知参数、类型不匹配及空查询 |
+| **事前拦截** | 检查角色权限 | 校验当前角色是否具备该工具的调用权限，防止越权调用 |
+| **事前拦截** | 防超系统资源配额 | 限制单次任务的最大工具调用次数、Token 消耗与耗时上限 |
+| **事前拦截** | 防输入参数幻觉 | 拦截未在当前会话中真实检索到的虚构商品编号 |
+| **事后检查**<br>*(组合核验与交付前)* | 检查商品数量 | 核验组合商品总件数是否与目标购买件数一致 |
+| **事后检查** | 检查必备类目 | 核验所有必买类目是否均已覆盖，并定位具体缺失类目 |
+| **事后检查** | 防超购物预算 | 计算抵扣优惠券后的实际应付总额是否超过用户的金额预算上限 |
+| **事后检查** | 防单品属性不符 | 核验商品在售状态，确保满足必选属性且未触碰排除属性 |
+| **事后检查** | 防编造商品与功能 | 拦截虚构商品，并核对推荐陈述中的商品属性与真实详情是否一致 |
+| **事后检查** | 防重复购买 | 拦截重复选购同一商品，或用同一商品的不同颜色/规格变体凑数 |
+| **事后检查** | 防数据版本错乱 | 校验候选商品快照版本与当前商品库版本一致 |
+| **事后检查** | 检查优惠券条件 | 核算适用商品金额是否真正达到优惠券的满减使用门槛 |
+
+- **结构化病因与差额反馈**：护栏不只是返回 `True` 或 `False`，而是直接返回具体缺失类目与预算超支差额等结构化诊断，引导下一步精准修正。
+- **不采用 LLM-as-a-Judge**：在线校验采用纯确定性代码而非大模型裁判，避免裁判自身产生幻觉，同时消除额外的推理延迟与 Token 资源消耗。
