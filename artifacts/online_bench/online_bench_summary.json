@@ -1,7 +1,7 @@
 {
   "transport": "tcp",
   "catalog_size": 250000,
-  "n_requests": 300,
+  "n_requests": 10000,
   "policy_backend": "RuleMockPolicy (CPU online runtime + 250k BM25S + CP-SAT + MCP + SQLite WAL)",
   "reliability": {
     "clarify_and_resume_ok": true,
@@ -12,56 +12,56 @@
   "waves": {
     "c1": {
       "first_screen_ms": {
-        "p50": 6.952,
-        "p95": 14.428,
-        "p99": 27.385,
-        "mean": 8.02
+        "p50": 6.873,
+        "p95": 15.512,
+        "p99": 29.063,
+        "mean": 8.228
       },
       "final_delivery_ms": {
-        "p50": 13.542,
-        "p95": 29.351,
-        "p99": 50.474,
-        "mean": 14.275
+        "p50": 16.759,
+        "p95": 31.548,
+        "p99": 45.489,
+        "mean": 16.061
       },
-      "qps": 69.45,
+      "qps": 61.73,
       "error_rate": 0.0,
-      "slow_route_rate": 0.5333333333333333,
+      "slow_route_rate": 0.59,
       "active_slow_tasks_after": 0
     },
     "c8": {
       "first_screen_ms": {
-        "p50": 36.02,
-        "p95": 66.79,
-        "p99": 74.447,
-        "mean": 40.398
+        "p50": 44.15,
+        "p95": 79.798,
+        "p99": 98.308,
+        "mean": 50.042
       },
       "final_delivery_ms": {
-        "p50": 77.675,
-        "p95": 141.459,
-        "p99": 161.105,
-        "mean": 73.966
+        "p50": 101.673,
+        "p95": 173.754,
+        "p99": 282.324,
+        "mean": 96.194
       },
-      "qps": 105.28,
+      "qps": 81.7,
       "error_rate": 0.0,
-      "slow_route_rate": 0.5333333333333333,
+      "slow_route_rate": 0.59,
       "active_slow_tasks_after": 0
     },
     "c32": {
       "first_screen_ms": {
-        "p50": 151.78,
-        "p95": 247.052,
-        "p99": 345.351,
-        "mean": 160.156
+        "p50": 192.614,
+        "p95": 320.505,
+        "p99": 621.941,
+        "mean": 210.929
       },
       "final_delivery_ms": {
-        "p50": 311.029,
-        "p95": 672.047,
-        "p99": 809.827,
-        "mean": 313.675
+        "p50": 532.191,
+        "p95": 963.093,
+        "p99": 1141.455,
+        "mean": 479.114
       },
-      "qps": 95.24,
+      "qps": 64.88,
       "error_rate": 0.0,
-      "slow_route_rate": 0.5333333333333333,
+      "slow_route_rate": 0.59,
       "active_slow_tasks_after": 0
     }
   }
