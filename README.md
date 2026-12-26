@@ -91,3 +91,12 @@ AgentSR 是一个面向复杂购物意图的搜推研究/工程骨架，目标�
 
 - **结构化诊断与差额反馈**：Harness 不只是返回 `True` 或 `False`，而是直接反馈具体缺失类目与预算超支差额等结构化信号，引导下一步精准修正。
 - **不采用 LLM-as-a-Judge**：在线校验采用纯确定性代码而非 LLM 充当裁判，避免裁判模型自身产生 Hallucination，同时消除额外的推理 Latency 与 Token 开销。
+
+## 5. 快慢路由与回放策略
+
+<p align="center">
+  <img src="assets/routing_and_replay.jpg" alt="Cost-Aware Fast-Slow Routing and Double Replay" width="100%"/>
+</p>
+
+- **CostAwareRouter（零 LLM 预执行分流）**：在 `<0.3ms` 内基于语句复杂度、Coupon 约束复杂度、各类目全库底价与预算紧度、首轮 BM25 命中信号共 21 维特征，通过轻量 LightGBM 预测慢路径相对快路径的净收益 $\Delta U$。约 **75%** 的常规请求直接由零 LLM **结构化快路径（Fast Path）** 毫秒级完成求解与 Harness 校验；仅将约 **25%** 的高冲突难单路由至 **Multi-Agent 慢路径（Slow Path）** 做多轮子查询拆解与补召回。
+- **Double Replay（双重轨迹回放）**：针对录制轨迹分别执行 **观测回放（`replay_observation`）** 与 **环境重执行（`replay_environment`）**——前者直接注入历史 Observation 校验状态机逻辑与 JSON 轨迹完整性，后者仅重放 Action 序列重新调用外部检索器、CP-SAT 求解器与商品库快照，通过双重一致性校验快速隔离状态机缺陷与外部环境漂移。
